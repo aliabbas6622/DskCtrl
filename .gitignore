@@ -1,0 +1,9 @@
+/target
+/dist
+/.tinyasr-checkout
+/.tinyasr-source.zip
+/dynamo.sqlite3
+/.env
+/.env.*
+!/.env.example
+/testdata/verification-work

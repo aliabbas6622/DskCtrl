@@ -1,0 +1,20 @@
+{
+  "fixture": "zip-source",
+  "archive_relative_path": "../zip-source-eval.zip",
+  "expected_members": [
+    {
+      "path": "zip-source/receipt.txt",
+      "sha256": "d6466d61b9557e6d0b19505fd46f91e74fb9ea0205b9f47838e90186153079b1"
+    },
+    {
+      "path": "zip-source/nested/data.csv",
+      "sha256": "56cf70b860a791cd6fd7837786365c360850e867fccbc56da39f4c4e76fb506c"
+    },
+    {
+      "path": "zip-source/nested/line.txt",
+      "sha256": "fb581593764cbcc8a2ddbab87e987645475466a73a6a2bd4ad2425deb7c3f21f"
+    }
+  ],
+  "archive_contains_source_directory": true,
+  "source_read_only": true
+}

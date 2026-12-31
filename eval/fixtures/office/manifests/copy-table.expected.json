@@ -1,0 +1,10 @@
+{
+  "source_format": "synthetic CSV; no spreadsheet binary is included",
+  "expected_header": ["region", "units", "amount_cents"],
+  "expected_rows": [
+    ["north", "4", "1200"],
+    ["south", "2", "850"],
+    ["west", "7", "2105"]
+  ],
+  "row_count": 3
+}

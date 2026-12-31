@@ -1,0 +1,9 @@
+SYNTHETIC DOCUMENT FIXTURE (plain text source; not a DOCX)
+
+# Quarterly Lab Summary
+The lab completed three synthetic evaluation runs.
+
+## Methods
+Each run used the same disposable fixture set.
+
+Body paragraph: preserve this sentence exactly.

@@ -1,0 +1,32 @@
+{
+  "fixture": "sort-by-type",
+  "expected_moves": [
+    {
+      "source": "notes.TXT",
+      "destination": "txt/notes.TXT",
+      "sha256": "b8bf9d319a59be79c4ce3f5402236e3b0e6f7be21a832ec80e7fabe3c4b2226a"
+    },
+    {
+      "source": "items.csv",
+      "destination": "csv/items.csv",
+      "sha256": "74e11159bc0f7e0696fd1883fee1274e5f8b5055a8d90eb75adff5e0eef786c9"
+    },
+    {
+      "source": "README.md",
+      "destination": "md/README.md",
+      "sha256": "a88ed77a1136d89b71403f920be04d16ab2497c792e1f0b940085a9ac45f367e"
+    },
+    {
+      "source": "rawdata",
+      "destination": "no_extension/rawdata",
+      "sha256": "4f6263784ac9b3897274b3a1ba5900429ddeca94a98ce15df9fc9eebd8cb1654"
+    }
+  ],
+  "nested_unchanged": [
+    {
+      "path": "nested/keep.txt",
+      "sha256": "b047357b32757d1c7baa9fac79aa74f3c5ebe983a4b5c8035629016b1c0c133c"
+    }
+  ],
+  "backup_rule": "After APPLY, each moved source must have an identical SHA-256 backup under the unique .dynamo-backups/<stamp>/ directory."
+}

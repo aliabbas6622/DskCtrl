@@ -1,0 +1,7 @@
+{
+  "products": [
+    { "name": "Blue Lantern", "currency": "USD", "price_minor": 1899 },
+    { "name": "Red Lantern", "currency": "USD", "price_minor": 1799 },
+    { "name": "Blue Compass", "currency": "USD", "price_minor": 999 }
+  ]
+}

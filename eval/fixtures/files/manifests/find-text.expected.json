@@ -1,0 +1,27 @@
+{
+  "fixture": "find-text",
+  "query": "violet-orbit-731",
+  "expected_matches": [
+    {
+      "path": "alpha.txt",
+      "lines": [
+        1
+      ],
+      "sha256": "05866b2de7e8aa8e8c3b4ed50ca1c1432be49911b075f7c1e52067410efc40ec"
+    },
+    {
+      "path": "notes/beta.md",
+      "lines": [
+        2
+      ],
+      "sha256": "e1cdce2f5d139980f770103acce64e47a7b324f545d682ad205f73d85d59ed80"
+    }
+  ],
+  "expected_nonmatches": [
+    {
+      "path": "nonmatch.txt",
+      "sha256": "e020e7f2beb3dad154dd7ba4e744c7edbd1eee52eb1f68c1fbc27f736b30f40b"
+    }
+  ],
+  "read_only": true
+}

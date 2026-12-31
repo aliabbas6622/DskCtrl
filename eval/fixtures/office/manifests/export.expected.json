@@ -1,0 +1,10 @@
+{
+  "source_format": "synthetic HTML fixture; not DOCX/PDF",
+  "required_pdf_text": [
+    "Synthetic Export Fixture",
+    "export-amber-204",
+    "page-two-cobalt-917"
+  ],
+  "required_output_extension": ".pdf",
+  "note": "This source is text-based. A future exporter must produce a valid PDF and preserve all listed text; pagination is not asserted."
+}

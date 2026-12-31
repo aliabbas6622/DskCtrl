@@ -1,0 +1,5 @@
+{
+  "expected_csv": "name,currency,price_minor\nBlue Lantern,USD,1899\nRed Lantern,USD,1799\nBlue Compass,USD,999\n",
+  "rows": 3,
+  "source_sha256": "78db64056f5d76437f407803c85e098fddedda8e9cba3eec2fbc446c28a8ff7d"
+}

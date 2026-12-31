@@ -1,0 +1,28 @@
+{
+  "items": [
+    {
+      "id": "mock-lantern-001",
+      "title": "Blue Lantern",
+      "description": "Battery powered camping lantern",
+      "url": "https://mock.invalid/products/blue-lantern",
+      "price_minor": 1899,
+      "currency": "USD"
+    },
+    {
+      "id": "mock-lantern-002",
+      "title": "Red Lantern",
+      "description": "Battery powered camping lantern",
+      "url": "https://mock.invalid/products/red-lantern",
+      "price_minor": 1799,
+      "currency": "USD"
+    },
+    {
+      "id": "mock-compass-001",
+      "title": "Blue Compass",
+      "description": "Small hiking compass",
+      "url": "https://mock.invalid/products/blue-compass",
+      "price_minor": 999,
+      "currency": "USD"
+    }
+  ]
+}

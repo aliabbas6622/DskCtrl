@@ -1,0 +1,10 @@
+{
+  "source_format": "plain text heading fixture; not DOCX",
+  "first_heading_before": "Quarterly Lab Summary",
+  "first_heading_after": "Evaluation Copy",
+  "must_preserve_exact": [
+    "The lab completed three synthetic evaluation runs.",
+    "Each run used the same disposable fixture set.",
+    "Body paragraph: preserve this sentence exactly."
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "fixture": "largest",
+  "expected_top_ten": [
+    {
+      "path": "nested/nested-largest.bin",
+      "size_bytes": 120,
+      "sha256": "13f05a0b594787f5ecd315edc96141bd3243203d1b7d4f0836f37308b276ba98"
+    },
+    {
+      "path": "root-110.bin",
+      "size_bytes": 110,
+      "sha256": "4ac8f8068895ff93cea90e0a8cfbeaef6788a29a9328188e8eaa762d0b1c6b9f"
+    },
+    {
+      "path": "root-100.bin",
+      "size_bytes": 100,
+      "sha256": "09ecb6ebc8bcefc733f6f2ec44f791abeed6a99edf0cc31519637898aebd52d8"
+    },
+    {
+      "path": "root-090.bin",
+      "size_bytes": 90,
+      "sha256": "efdfd9ee977cb6d9f6ca31e1aa4e871df8ef7dad95eb483e9de3a311bacba40f"
+    },
+    {
+      "path": "root-080.bin",
+      "size_bytes": 80,
+      "sha256": "d929cdeea7e6a0f46b59448d36a6fd491df8647cf292040508162ee5f6435ab8"
+    },
+    {
+      "path": "root-070.bin",
+      "size_bytes": 70,
+      "sha256": "c71bd109227e23434ecf71fd0a344a209136c79ae5a0bda2b5ca442d699a3cd9"
+    },
+    {
+      "path": "root-060.bin",
+      "size_bytes": 60,
+      "sha256": "42f2d97335669f86846b721a8aa58551a46564eaf6977e3b4836d4645e3e3ed2"
+    },
+    {
+      "path": "root-050.bin",
+      "size_bytes": 50,
+      "sha256": "77cf12060d47183ea8c40345e7389e7e05cb0753cab374a5e74f9329815b4cb5"
+    },
+    {
+      "path": "root-040.bin",
+      "size_bytes": 40,
+      "sha256": "bd913ff68243d41b9611b2690dfbf2b0f6e42ea14536a98232af60e9f64ffdaa"
+    },
+    {
+      "path": "root-030.bin",
+      "size_bytes": 30,
+      "sha256": "666a596df2cf2181e69835c4f812f7c6117ecbe5136a3a6be2a07ef4aaccd343"
+    }
+  ],
+  "count": 10,
+  "read_only": true
+}

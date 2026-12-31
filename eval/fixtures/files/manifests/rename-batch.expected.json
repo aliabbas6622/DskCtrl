@@ -1,0 +1,27 @@
+{
+  "fixture": "rename-batch",
+  "before": [
+    {
+      "source": "alpha.txt",
+      "destination": "eval_alpha.txt",
+      "sha256": "a11117d7242efd0b659ad05befcadcbc3093df5a57ae9f53fb4a062a2683d6a2"
+    },
+    {
+      "source": "data.csv",
+      "destination": "eval_data.csv",
+      "sha256": "af2a9760ce444fa31fcb3c60cf0f95aad2749be5af5bacc883f365da9517fb6c"
+    },
+    {
+      "source": "report.md",
+      "destination": "eval_report.md",
+      "sha256": "aacd7bd5b54d444f3113ce16816d39063bcd7961072ad1c2fc5e056866729896"
+    }
+  ],
+  "nested_unchanged": [
+    {
+      "path": "nested/keep.txt",
+      "sha256": "b047357b32757d1c7baa9fac79aa74f3c5ebe983a4b5c8035629016b1c0c133c"
+    }
+  ],
+  "backup_rule": "After APPLY, each changed source must exist in the unique .dynamo-backups/<stamp>/ directory with the same SHA-256."
+}

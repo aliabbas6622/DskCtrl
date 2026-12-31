@@ -1,0 +1,9 @@
+{
+  "form_id": "mock-contact-v1",
+  "fields": {
+    "name": "",
+    "email": "",
+    "message": ""
+  },
+  "submit_count": 0
+}

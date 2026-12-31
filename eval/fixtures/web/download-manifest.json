@@ -1,0 +1,6 @@
+{
+  "expected_name": "mock-report.txt",
+  "expected_sha256": "ca0f8de001fb4bad912699c6acbdb4c5962abee3cb24d0f8f867b8a6a60c9d0f",
+  "bytes": 60,
+  "scope": "local synthetic fixture only; not downloaded from a server"
+}

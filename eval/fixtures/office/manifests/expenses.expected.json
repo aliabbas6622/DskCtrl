@@ -1,0 +1,10 @@
+{
+  "source_format": "synthetic CSV; no workbook binary is included",
+  "rows_excluding_header": 7,
+  "category_totals_cents": {
+    "travel": 6750,
+    "meals": 5545,
+    "supplies": 2098
+  },
+  "grand_total_cents": 14393
+}

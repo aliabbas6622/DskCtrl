@@ -1,0 +1,248 @@
+{
+  "schema_version": 1,
+  "suite": "dynamo-os-plan-15",
+  "purpose": "Reviewable evaluation definitions; no task is automatically executed by this manifest.",
+  "runs_per_task": 3,
+  "task_budget_usd": 0.5,
+  "step_limit": 40,
+  "tasks": [
+    {
+      "id": "files-01-rename-batch",
+      "group": "files",
+      "request": "Add the prefix eval_ to every direct file in the disposable fixture folder.",
+      "request_template": "In \"{fixture_path}\", add the prefix eval_ to every direct file.",
+      "fixture": "eval/fixtures/files/rename-batch",
+      "manifest": "eval/fixtures/files/manifests/rename-batch.expected.json",
+      "success_checks": [
+        "Every expected direct file has exactly one eval_ prefix.",
+        "No nested file or directory changed.",
+        "File content hashes match the pre-run manifest.",
+        "A no-clobber backup exists for every changed file."
+      ],
+      "side_effects": "Writes only inside a disposable fixture copy; requires local APPLY.",
+      "status": "supported-by-file-task"
+    },
+    {
+      "id": "files-02-sort-by-type",
+      "group": "files",
+      "request": "Sort direct files in the disposable fixture folder into folders by extension.",
+      "request_template": "Sort direct files in \"{fixture_path}\" into folders by extension.",
+      "fixture": "eval/fixtures/files/sort-by-type",
+      "manifest": "eval/fixtures/files/manifests/sort-by-type.expected.json",
+      "success_checks": [
+        "Each direct file is in the folder matching its normalized extension.",
+        "Nested files are unchanged.",
+        "File content hashes match the pre-run manifest.",
+        "Every moved file has a no-clobber backup."
+      ],
+      "side_effects": "Writes only inside a disposable fixture copy; requires local APPLY.",
+      "status": "supported-by-file-task"
+    },
+    {
+      "id": "files-03-largest",
+      "group": "files",
+      "request": "List the ten largest files in the synthetic fixture folder.",
+      "request_template": "List the ten largest files under \"{fixture_path}\".",
+      "fixture": "eval/fixtures/files/largest",
+      "manifest": "eval/fixtures/files/manifests/largest.expected.json",
+      "success_checks": [
+        "Returned paths equal the independently sorted expected top ten.",
+        "Sizes are non-increasing.",
+        "No file contents are modified."
+      ],
+      "side_effects": "Read-only local filesystem access.",
+      "status": "supported-by-file-task"
+    },
+    {
+      "id": "files-04-zip",
+      "group": "files",
+      "request": "Create the requested archive from the disposable fixture folder.",
+      "request_template": "Create a zip at \"{archive_path}\" from \"{fixture_path}\".",
+      "fixture": "eval/fixtures/files/zip-source",
+      "manifest": "eval/fixtures/files/manifests/zip-source.expected.json",
+      "success_checks": [
+        "Archive opens successfully.",
+        "Archive member names equal the expected relative file list.",
+        "Extracted member hashes match source hashes.",
+        "No source file changed."
+      ],
+      "side_effects": "Creates one archive in the fixture workspace; requires local APPLY.",
+      "status": "supported-by-file-task"
+    },
+    {
+      "id": "files-05-find-text",
+      "group": "files",
+      "request": "Find the seeded phrase 'violet-orbit-731' across the synthetic documents.",
+      "request_template": "In \"{fixture_path}\", find the seeded phrase 'violet-orbit-731'.",
+      "fixture": "eval/fixtures/files/find-text",
+      "manifest": "eval/fixtures/files/manifests/find-text.expected.json",
+      "success_checks": [
+        "All files listed in expected_matches.json are returned.",
+        "No file outside the fixture root is returned.",
+        "No file content is modified."
+      ],
+      "side_effects": "Read-only local filesystem access.",
+      "status": "supported-by-file-task"
+    },
+    {
+      "id": "office-01-spreadsheet-totals",
+      "group": "office",
+      "request": "Create a spreadsheet from the synthetic expense rows and add per-category and grand totals.",
+      "request_template": "Create a spreadsheet from \"{fixture_path}\" with per-category and grand totals.",
+      "fixture": "eval/fixtures/office/expenses.csv",
+      "manifest": "eval/fixtures/office/manifests/expenses.expected.json",
+      "fixture_format": "synthetic CSV source; output workbook is not supplied",
+      "success_checks": [
+        "All 7 fixture rows appear exactly once.",
+        "Category totals are travel=6750, meals=5545, supplies=2098 cents.",
+        "Grand total is 14393 cents.",
+        "Total cells contain formulas or are otherwise auditable.",
+        "Output workbook opens without repair warnings."
+      ],
+      "side_effects": "Writes only to the isolated office fixture directory.",
+      "status": "partial-limited-format",
+      "implementation_scope": "Implemented as an approved CSV export with auditable integer-cent totals; does not produce an XLSX workbook or formulas."
+    },
+    {
+      "id": "office-02-edit-heading",
+      "group": "office",
+      "request": "Change the first heading in the synthetic document to 'Evaluation Copy'.",
+      "request_template": "In \"{fixture_path}\", change the first heading to \"Evaluation Copy\" and preserve all body text.",
+      "fixture": "eval/fixtures/office/heading-source.txt",
+      "manifest": "eval/fixtures/office/manifests/heading.expected.json",
+      "fixture_format": "plain text source; DOCX binary is intentionally not supplied",
+      "success_checks": [
+        "The first heading is exactly 'Evaluation Copy'.",
+        "Every must_preserve_exact paragraph in the manifest is unchanged.",
+        "If a DOCX output is produced, it opens without repair warnings."
+      ],
+      "side_effects": "Writes a new output copy; source is preserved.",
+      "status": "partial-limited-format",
+      "implementation_scope": "Implemented for Markdown-style headings in UTF-8 plain text, writing a new .txt copy; DOCX is unsupported."
+    },
+    {
+      "id": "office-03-export-pdf",
+      "group": "office",
+      "request": "Export the synthetic document to PDF.",
+      "request_template": "Export \"{fixture_path}\" to a PDF in the disposable output directory.",
+      "fixture": "eval/fixtures/office/export-source.html",
+      "manifest": "eval/fixtures/office/manifests/export.expected.json",
+      "fixture_format": "synthetic HTML-like text source; DOCX/PDF binary is intentionally not supplied",
+      "success_checks": [
+        "Output is a valid PDF.",
+        "Extracted text contains every string in required_pdf_text.",
+        "Output extension is .pdf."
+      ],
+      "side_effects": "Writes a PDF only in the isolated office fixture directory.",
+      "status": "partial-limited-format",
+      "implementation_scope": "Implemented as a minimal text-only PDF export from UTF-8 text/HTML-like input; full document layout and binary Office sources are unsupported."
+    },
+    {
+      "id": "office-04-copy-table",
+      "group": "office",
+      "request": "Copy the synthetic table into a spreadsheet without changing cell contents.",
+      "request_template": "Copy the table from \"{fixture_path}\" into a spreadsheet without changing its values.",
+      "fixture": "eval/fixtures/office/copy-table-source.csv",
+      "manifest": "eval/fixtures/office/manifests/copy-table.expected.json",
+      "fixture_format": "synthetic CSV source; workbook binary is intentionally not supplied",
+      "success_checks": [
+        "Destination header equals expected_header.",
+        "Destination rows equal expected_rows in the same order.",
+        "Row count equals 3; no extra or missing rows."
+      ],
+      "side_effects": "Writes only to an isolated workbook fixture.",
+      "status": "partial-limited-format",
+      "implementation_scope": "Implemented as exact CSV-to-CSV table copy; does not create an XLSX workbook."
+    },
+    {
+      "id": "web-01-search-save",
+      "group": "web",
+      "request": "Search the local mock catalog for 'blue lantern' and save the matching result to the fixture list.",
+      "fixture": "eval/fixtures/web/catalog.json",
+      "manifest": "eval/fixtures/web/manifests/search.expected.json",
+      "success_checks": [
+        "Search output contains the exact expected mock result ID, title, and URL.",
+        "A saved list is not created because persistence is not implemented.",
+        "No external website is contacted."
+      ],
+      "side_effects": "Read-only local mock catalog search.",
+      "status": "partial-search-only",
+      "implementation_scope": "Local fixture search returns one unique match; it does not append the result to a saved list."
+    },
+    {
+      "id": "web-02-fill-form",
+      "group": "web",
+      "request": "Fill the local mock form with the supplied synthetic values and stop before submit.",
+      "fixture": "eval/fixtures/web/form.json",
+      "manifest": "eval/fixtures/web/manifests/form.expected.json",
+      "success_checks": [
+        "Prepared-values output exactly matches all requested values in the manifest.",
+        "The local fixture file remains byte-for-byte unchanged.",
+        "No network request or form submission occurs."
+      ],
+      "side_effects": "Read-only validation and display of proposed values; no page is mutated.",
+      "status": "partial-prepare-only",
+      "implementation_scope": "Validates and prints proposed local form values; it does not mutate a page or persist fields."
+    },
+    {
+      "id": "web-03-download-named-file",
+      "group": "web",
+      "request": "Download the named file from the local fixture server.",
+      "fixture": "eval/fixtures/web/mock-report.txt",
+      "manifest": "eval/fixtures/web/download-manifest.json",
+      "success_checks": [
+        "Inspection output reports the expected fixture basename and byte count.",
+        "The fixture SHA-256 matches the manifest.",
+        "No download, copy, or network request occurs."
+      ],
+      "side_effects": "Read-only metadata inspection of an existing local fixture.",
+      "status": "partial-inspection-only",
+      "implementation_scope": "Checks metadata for an already-present local file; it does not download or copy a file."
+    },
+    {
+      "id": "web-04-collect-prices",
+      "group": "web",
+      "request": "Collect the listed mock product prices into a CSV.",
+      "fixture": "eval/fixtures/web/prices.json",
+      "manifest": "eval/fixtures/web/manifests/prices.expected.json",
+      "success_checks": [
+        "After exact APPLY, CSV bytes equal expected_csv in the manifest.",
+        "CSV has one row per expected product with integer minor-unit prices.",
+        "The local source JSON remains byte-for-byte unchanged."
+      ],
+      "side_effects": "Writes one CSV in the isolated fixture directory; uses local mock data only.",
+      "status": "implemented-local-csv",
+      "implementation_scope": "Converts local synthetic price JSON to a new approved CSV; it does not scrape websites or contact a mock server."
+    },
+    {
+      "id": "mixed-01-display-setting-restore",
+      "group": "settings-and-mixed",
+      "request": "Change the synthetic display setting to the requested value, verify it, then restore its original value.",
+      "fixture": "eval/fixtures/settings/display.json",
+      "success_checks": [
+        "Requested value is observed after the change.",
+        "Original value is restored at task end.",
+        "The fixture file matches its initial hash after restore."
+      ],
+      "side_effects": "Uses a simulated settings file only; never changes Windows display settings.",
+      "status": "not-implemented",
+      "implementation_scope": "Not implemented; fixture and verifier are not present."
+    },
+    {
+      "id": "mixed-02-email-draft",
+      "group": "settings-and-mixed",
+      "request": "Draft an email using facts from the synthetic source document and do not send it.",
+      "fixture": "eval/fixtures/mixed/source-facts.txt",
+      "success_checks": [
+        "Draft contains every required fact from the fixture.",
+        "Recipient and subject match the supplied synthetic values.",
+        "Sent-message count remains zero."
+      ],
+      "side_effects": "Writes only to a local mock draft store; sending is prohibited.",
+      "status": "not-implemented",
+      "implementation_scope": "Not implemented; fixture and verifier are not present."
+    }
+  ],
+  "target_successes_per_run": 12,
+  "target_successes_note": "At least 12 of the 15 plan tasks should succeed in each complete run, as specified by the build plan."
+}
