@@ -46,6 +46,8 @@ enum Command {
     },
     /// Show configured API provider and detect supported provider CLIs locally.
     Providers,
+    /// Show the floating Windows island.
+    Island,
     /// Ask an installed provider CLI for a text reply.
     Ask {
         provider: String,
@@ -99,6 +101,7 @@ pub(crate) async fn run() -> Result<()> {
         Some(Command::Dictate) => run_dictated_task().await?,
         Some(Command::Web { args }) => web_cli::run_web_command(&args)?,
         Some(Command::Providers) => providers::show_status()?,
+        Some(Command::Island) => crate::island::run()?,
         Some(Command::Ask {
             provider,
             prompt,
@@ -117,7 +120,40 @@ pub(crate) async fn run() -> Result<()> {
     Ok(())
 }
 
+/// Keep the island attached to the interactive menu's lifetime.
+struct IslandProcess(Option<std::process::Child>);
+
+impl IslandProcess {
+    fn start() -> Self {
+        use std::os::windows::process::CommandExt;
+        let child = std::env::current_exe().ok().and_then(|exe| {
+            std::process::Command::new(exe)
+                .arg("island")
+                .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+                .spawn()
+                .ok()
+        });
+        Self(child)
+    }
+
+    fn is_running(&mut self) -> bool {
+        self.0
+            .as_mut()
+            .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+    }
+}
+
+impl Drop for IslandProcess {
+    fn drop(&mut self) {
+        if let Some(child) = &mut self.0 {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
 async fn interactive_menu() -> Result<()> {
+    let mut island = IslandProcess::start();
     loop {
         println!("\n===================================");
         println!(" DYNAMO-OS");
@@ -132,6 +168,7 @@ async fn interactive_menu() -> Result<()> {
         println!("8. Run a task (open-app locally; other steps may use Gemini)");
         println!("9. Dictate a task locally with TinyASR");
         println!("10. Provider status");
+        println!("11. Show floating island");
         println!("0. Exit");
         print!("Choose an option: ");
         io::stdout().flush()?;
@@ -205,8 +242,15 @@ async fn interactive_menu() -> Result<()> {
                 }
                 pause()?;
             }
+            "11" => {
+                if !island.is_running() {
+                    island = IslandProcess::start();
+                }
+                println!("Floating island is running. Press Enter to return.");
+                pause()?;
+            }
             "0" | "q" | "quit" => break,
-            _ => println!("Choose 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, or 0."),
+            _ => println!("Choose an option from 0 to 11."),
         }
     }
     Ok(())

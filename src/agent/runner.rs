@@ -21,6 +21,7 @@ const OUTPUT_TOKEN_CAP: u64 = 1_024;
 const TOOL_SCHEMA_ESTIMATE: usize = 5_000;
 
 pub(crate) async fn run(task: &str, ui_state: &str) -> Result<()> {
+    let _island_status = crate::island::TaskStatus::start();
     let started = Instant::now();
     let control = platform::TakeoverGuard::start()?;
     checkpoint(&control)?;
@@ -165,6 +166,7 @@ pub(crate) async fn run(task: &str, ui_state: &str) -> Result<()> {
                 anyhow::bail!("{message}");
             }
             let result_text = {
+                crate::island::publish_status("Working");
                 println!(
                     "\n{}{}",
                     if action.requires_approval() {
@@ -211,6 +213,7 @@ pub(crate) async fn run(task: &str, ui_state: &str) -> Result<()> {
         let input_estimate = estimate_tokens(history_size + TOOL_SCHEMA_ESTIMATE);
         let reservation = budget.try_reserve(input_estimate, OUTPUT_TOKEN_CAP)?;
         checkpoint(&control)?;
+        crate::island::publish_status("Thinking");
         let continuation = Value::Array(history.clone());
         interaction = match await_with_control(
             &control,
@@ -257,6 +260,7 @@ fn checkpoint(control: &platform::TakeoverGuard) -> Result<()> {
         "task stopped by user (Escape pressed twice)"
     );
     if control.takeover_requested() {
+        crate::island::publish_status("Paused");
         println!(
             "\nTask paused because you used the keyboard or moved the mouse. Type RESUME to continue; to stop, press Escape twice, then press Enter."
         );
@@ -270,6 +274,7 @@ fn checkpoint(control: &platform::TakeoverGuard) -> Result<()> {
             io::stdin().read_line(&mut answer)?;
             if answer.trim().eq_ignore_ascii_case("RESUME") {
                 control.resume()?;
+                crate::island::publish_status("Working");
                 break;
             }
             println!("Type RESUME to continue, or press Escape twice, then press Enter to stop.");

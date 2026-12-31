@@ -10,6 +10,15 @@ local voice tasks, and status.
 Run `build.ps1` from PowerShell. It uses the 64-bit MSYS2 UCRT toolchain and
 copies the release build to `dist\DYNAMO-OS.exe`.
 
+## Windows floating island
+
+The interactive menu launches a separate floating island process at the top
+center of the screen. It displays the current task status. Click to expand or
+collapse it and use the close button to dismiss it. Menu option 11 reopens a
+closed island. You can also launch it independently with `dynamo island`.
+The expanded panel includes an Open console button. The menu closes its island
+when the menu exits.
+
 ## Commands
 
 ```powershell

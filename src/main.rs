@@ -4,6 +4,7 @@ mod browser;
 mod budget;
 mod config;
 mod gemini;
+mod island;
 mod logging;
 mod platform;
 mod providers;
