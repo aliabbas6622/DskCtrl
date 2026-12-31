@@ -48,18 +48,30 @@ pub(crate) fn open_from_task(task: &str) -> Result<Option<String>> {
         return Ok(Some(continuation));
     }
 
+    if let Some(site_url) = known_site_url(&requested) {
+        Command::new("explorer.exe")
+            .arg(site_url)
+            .spawn()
+            .with_context(|| format!("open {site_url} in the default browser"))?;
+        if !continuation.is_empty() {
+            focus_browser_window()?;
+        }
+        println!("Opened site locally: {site_url}");
+        return Ok(Some(continuation));
+    }
+
     let running = running_windows()?;
     let shortcuts = installed_shortcuts();
     if let Some(window) = choose_running(&requested, &running)? {
         let handle = window.hwnd;
         unsafe {
             let _ = ShowWindow(HWND(handle as *mut _), SW_RESTORE);
-            anyhow::ensure!(
-                SetForegroundWindow(HWND(handle as *mut _)).as_bool(),
-                "Windows blocked focusing {} (pid {})",
-                window.title,
-                window.pid
-            );
+            if !SetForegroundWindow(HWND(handle as *mut _)).as_bool() {
+                eprintln!(
+                    "Windows did not move focus to {} (pid {})",
+                    window.title, window.pid
+                );
+            }
         }
         println!(
             "Focused already-running app: {} ({})",
@@ -183,15 +195,94 @@ fn focus_launched_window(requested: &str) -> Result<()> {
     }
 }
 
+fn strip_voice_lead_in(task: &str) -> &str {
+    let mut current = task.trim();
+    loop {
+        let lower = current.to_ascii_lowercase();
+        let matched = [
+            "can you please ",
+            "could you please ",
+            "would you please ",
+            "will you please ",
+            "please ",
+            "can you ",
+            "could you ",
+            "would you ",
+            "will you ",
+            "go ahead and ",
+            "i want you to ",
+            "i want to ",
+            "just ",
+            "hey ",
+            "okay ",
+            "ok ",
+        ]
+        .iter()
+        .find(|prefix| lower.starts_with(**prefix));
+        if let Some(prefix) = matched {
+            current = current[prefix.len()..].trim_start();
+        } else {
+            break;
+        }
+    }
+    current
+}
+
+fn strip_voice_tail(name: &str) -> &str {
+    let mut current = name
+        .trim()
+        .trim_matches(|ch: char| ch.is_ascii_punctuation() || ch.is_whitespace());
+    loop {
+        let lower = current.to_ascii_lowercase();
+        let matched = [
+            " for me please",
+            " right now",
+            " for me",
+            " please",
+            " now",
+            " application",
+            " browser",
+            " website",
+            " site",
+            " app",
+        ]
+        .iter()
+        .find(|suffix| lower.ends_with(**suffix));
+        if let Some(suffix) = matched {
+            let trimmed = current[..current.len() - suffix.len()]
+                .trim_end()
+                .trim_end_matches(|ch: char| ch.is_ascii_punctuation() || ch.is_whitespace());
+            if trimmed.is_empty() {
+                break;
+            }
+            current = trimmed;
+        } else {
+            break;
+        }
+    }
+    current
+}
+
 fn parse_open_request(task: &str) -> Option<(String, String)> {
-    let trimmed = task.trim();
-    let after_open = trimmed.strip_prefix("open ").or_else(|| {
-        trimmed
-            .get(..5)
-            .filter(|head| head.eq_ignore_ascii_case("open "))
-            .map(|_| &trimmed[5..])
+    let trimmed = strip_voice_lead_in(task);
+    let lower_trimmed = trimmed.to_ascii_lowercase();
+    let after_open = [
+        "open up ",
+        "open ",
+        "launch ",
+        "start up ",
+        "start ",
+        "pull up ",
+        "bring up ",
+        "go to ",
+        "visit ",
+    ]
+    .iter()
+    .find_map(|prefix| {
+        lower_trimmed
+            .starts_with(*prefix)
+            .then(|| trimmed[prefix.len()..].trim())
     })?;
-    let after_open = after_open.trim();
     if after_open.is_empty() {
         return None;
     }
@@ -217,8 +308,23 @@ fn parse_open_request(task: &str) -> Option<(String, String)> {
             delimiter_len = " and ".len();
         }
     }
+    let requested = strip_voice_tail(&after_open[..split]);
+    let requested = requested
+        .strip_prefix("the ")
+        .or_else(|| {
+            requested
+                .get(..4)
+                .filter(|head| head.eq_ignore_ascii_case("the "))
+                .map(|_| &requested[4..])
+        })
+        .unwrap_or(requested)
+        .trim()
+        .to_owned();
+    if requested.is_empty() {
+        return None;
+    }
     Some((
-        after_open[..split].trim().to_owned(),
+        requested,
         after_open[split + delimiter_len..].trim().to_owned(),
     ))
 }
@@ -227,26 +333,38 @@ fn is_task_verb(word: &str) -> bool {
     [
         "check",
         "click",
+        "create",
         "download",
+        "draw",
         "find",
         "go",
         "look",
+        "make",
         "navigate",
         "open",
+        "paint",
         "read",
         "search",
+        "sketch",
         "summarize",
         "tell",
         "type",
         "visit",
+        "write",
     ]
     .iter()
     .any(|verb| word.eq_ignore_ascii_case(verb))
 }
 
 fn running_windows() -> Result<Vec<RunningWindow>> {
-    let tasklist = Command::new("tasklist.exe")
-        .args(["/fo", "csv", "/nh"])
+    let mut cmd = Command::new("tasklist.exe");
+    cmd.args(["/fo", "csv", "/nh"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let tasklist = cmd
         .output()
         .context("list running application processes")?;
     anyhow::ensure!(
@@ -468,12 +586,78 @@ fn normalize(value: &str) -> String {
         .join(" ")
 }
 
+fn known_site_url(query: &str) -> Option<&'static str> {
+    match normalize(query).as_str() {
+        "youtube" | "you tube" => Some("https://www.youtube.com"),
+        "google" => Some("https://www.google.com"),
+        "gmail" | "google mail" => Some("https://mail.google.com"),
+        "github" => Some("https://github.com"),
+        "chatgpt" | "chat gpt" => Some("https://chatgpt.com"),
+        "gemini" | "google gemini" => Some("https://gemini.google.com"),
+        "claude" => Some("https://claude.ai"),
+        "discord" => Some("https://discord.com/app"),
+        "notion" => Some("https://www.notion.so"),
+        "google drive" | "drive" => Some("https://drive.google.com"),
+        "google docs" | "docs" => Some("https://docs.google.com"),
+        "google sheets" | "sheets" => Some("https://docs.google.com/spreadsheets"),
+        "google maps" | "maps" => Some("https://maps.google.com"),
+        "google calendar" | "calendar" => Some("https://calendar.google.com"),
+        "reddit" => Some("https://www.reddit.com"),
+        "twitter" | "x" => Some("https://x.com"),
+        "instagram" => Some("https://www.instagram.com"),
+        "facebook" => Some("https://www.facebook.com"),
+        "linkedin" => Some("https://www.linkedin.com"),
+        "netflix" => Some("https://www.netflix.com"),
+        "spotify web" => Some("https://open.spotify.com"),
+        "whatsapp" | "whatsapp web" => Some("https://web.whatsapp.com"),
+        "wikipedia" => Some("https://www.wikipedia.org"),
+        "amazon" => Some("https://www.amazon.com"),
+        _ => None,
+    }
+}
+
 fn builtin_executable(query: &str) -> Option<&'static str> {
     match normalize(query).as_str() {
         "calculator" | "calc" => Some("calc.exe"),
         "notepad" => Some("notepad.exe"),
         "paint" | "mspaint" => Some("mspaint.exe"),
         "file explorer" | "explorer" => Some("explorer.exe"),
+        "chrome" | "google chrome" => Some("chrome.exe"),
+        "edge" | "microsoft edge" => Some("msedge.exe"),
+        "brave" | "brave browser" => Some("brave.exe"),
+        "firefox" | "mozilla firefox" => Some("firefox.exe"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{known_site_url, parse_open_request};
+
+    #[test]
+    fn parses_open_with_punctuation_and_known_sites() {
+        assert_eq!(
+            parse_open_request("Open YouTube."),
+            Some(("YouTube".into(), String::new()))
+        );
+        assert_eq!(
+            parse_open_request("open the Chrome!"),
+            Some(("Chrome".into(), String::new()))
+        );
+        assert_eq!(
+            parse_open_request("Can you please open Google Chrome for me?"),
+            Some(("Google Chrome".into(), String::new()))
+        );
+        assert_eq!(
+            parse_open_request("launch the Chrome browser right now"),
+            Some(("Chrome".into(), String::new()))
+        );
+        assert_eq!(
+            parse_open_request("go to YouTube please"),
+            Some(("YouTube".into(), String::new()))
+        );
+        assert_eq!(known_site_url("YouTube"), Some("https://www.youtube.com"));
+        assert_eq!(known_site_url("you tube"), Some("https://www.youtube.com"));
+        assert_eq!(known_site_url("Notepad"), None);
     }
 }

@@ -4,6 +4,7 @@ use std::{collections::HashMap, env, fs, path::PathBuf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProviderKind {
     Gemini,
+    Codex,
     OpenAi,
     Anthropic,
 }
@@ -12,10 +13,11 @@ impl ProviderKind {
     pub(crate) fn parse(value: &str) -> Result<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "gemini" | "google" => Ok(Self::Gemini),
+            "codex" | "codex-cli" | "chatgpt-codex" => Ok(Self::Codex),
             "openai" | "chatgpt" => Ok(Self::OpenAi),
             "anthropic" | "claude" => Ok(Self::Anthropic),
             other => bail!(
-                "unknown API provider {other:?}; choose gemini, openai, or anthropic. CLI providers are being added separately"
+                "unknown provider {other:?}; choose codex, gemini, openai, or anthropic"
             ),
         }
     }
@@ -23,6 +25,7 @@ impl ProviderKind {
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Gemini => "Gemini",
+            Self::Codex => "Codex CLI (ChatGPT subscription)",
             Self::OpenAi => "OpenAI API",
             Self::Anthropic => "Anthropic API",
         }
@@ -40,13 +43,36 @@ pub(crate) fn load_provider_settings() -> Result<ProviderSettings> {
     let provider_name = env::var("DYNAMO_PROVIDER")
         .ok()
         .or_else(|| file_values.remove("DYNAMO_PROVIDER"))
-        .unwrap_or_else(|| "gemini".to_owned());
+        .unwrap_or_else(|| {
+            if crate::providers::codex::resolve().is_some()
+                && crate::providers::codex::has_local_auth()
+            {
+                "codex".to_owned()
+            } else {
+                "gemini".to_owned()
+            }
+        });
     let kind = ProviderKind::parse(&provider_name)?;
+
+    if kind == ProviderKind::Codex {
+        let model = env::var("DYNAMO_MODEL")
+            .ok()
+            .or_else(|| env::var("CODEX_MODEL").ok())
+            .or_else(|| file_values.remove("CODEX_MODEL"))
+            .or_else(crate::providers::codex::configured_model)
+            .unwrap_or_else(|| crate::providers::codex::DEFAULT_MODEL.to_owned());
+        return Ok(ProviderSettings {
+            kind,
+            model,
+            api_key: String::new(),
+        });
+    }
 
     let (key_name, model_name, default_model) = match kind {
         ProviderKind::Gemini => ("GEMINI_API_KEY", "GEMINI_MODEL", "gemini-helium"),
         ProviderKind::OpenAi => ("OPENAI_API_KEY", "OPENAI_MODEL", "gpt-5.4-mini"),
         ProviderKind::Anthropic => ("ANTHROPIC_API_KEY", "ANTHROPIC_MODEL", "claude-sonnet-5-6"),
+        ProviderKind::Codex => unreachable!(),
     };
     let api_key = env::var(key_name)
         .ok()
@@ -82,6 +108,7 @@ fn load_allowlisted_env_file() -> Result<HashMap<String, String>> {
             if !matches!(
                 name,
                 "DYNAMO_PROVIDER"
+                    | "CODEX_MODEL"
                     | "GEMINI_API_KEY"
                     | "GEMINI_MODEL"
                     | "OPENAI_API_KEY"

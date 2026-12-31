@@ -38,7 +38,9 @@ pub(crate) async fn run(task: &str, ui_state: &str) -> Result<()> {
             println!("Opening the app was handled locally; no Gemini request was needed.");
             return logging::record("open-app", started, "ok", "local launch or focus");
         }
-        effective_ui_state = platform::capture_foreground(3)?;
+        effective_ui_state = platform::capture_foreground(3).unwrap_or_default();
+    } else if effective_ui_state.is_empty() {
+        effective_ui_state = platform::capture_foreground(3).unwrap_or_default();
     }
     checkpoint(&control)?;
     let settings = load_provider_settings()?;
@@ -166,6 +168,16 @@ pub(crate) async fn run(task: &str, ui_state: &str) -> Result<()> {
                     "refused tool action because its scope was not explicit in the user's task: {}",
                     action.summary()
                 );
+                if is_soft_refusal_readonly(&action) {
+                    let _ = logging::record("agent-task", started, "refused", &clean(&message));
+                    results.push(json!({
+                        "type": "function_result",
+                        "name": name,
+                        "call_id": call_id,
+                        "result": [{"type": "text", "text": format!("Tool unavailable for this request: {message}. Answer the user directly or choose a tool that directly matches their request.")}]
+                    }));
+                    continue;
+                }
                 let _ = logging::record("agent-task", started, "error", &clean(&message));
                 anyhow::bail!("{message}");
             }
@@ -183,7 +195,8 @@ pub(crate) async fn run(task: &str, ui_state: &str) -> Result<()> {
                 let _console_input = action
                     .requires_approval()
                     .then(|| control.allow_console_input());
-                let result = execute_action(action, &effective_task, &mut ui_snapshot).await;
+                let result =
+                    execute_action(action, &effective_task, &mut ui_snapshot, &control).await;
                 drop(_console_input);
                 checkpoint(&control)?;
                 match result {
@@ -221,7 +234,7 @@ pub(crate) async fn run(task: &str, ui_state: &str) -> Result<()> {
         let continuation = Value::Array(history.clone());
         interaction = match await_with_control(
             &control,
-            providers::continue_actions(&settings, &model, &continuation),
+            providers::continue_actions(&settings, &model, &effective_task, &continuation),
         )
         .await
         {
@@ -387,7 +400,24 @@ fn path_scope_allowed(action: &Action, task: &str) -> bool {
                 && task.contains(&value);
         }
         Action::BrowserTabs | Action::BrowserSnapshot { .. } => {
-            return task.contains("browser") || task.contains("tab") || task.contains("page");
+            return task_mentions_browser(&task);
+        }
+        Action::OpenApp { name } => {
+            let target = name.trim().to_lowercase();
+            return !target.is_empty() && task.contains(&target);
+        }
+        Action::WindowRect => return true,
+        Action::PointerClick { .. }
+        | Action::PointerDrag { .. }
+        | Action::DrawStrokes { .. } => {
+            return task_allows_pointer(&task);
+        }
+        Action::KeyboardType { text } => {
+            let t = text.trim().to_lowercase();
+            return task_allows_keyboard(&task) && !t.is_empty() && task.contains(&t);
+        }
+        Action::KeyboardKey { .. } => {
+            return task_allows_keyboard(&task) || task_allows_pointer(&task);
         }
     };
     required_paths.into_iter().all(|path| {
@@ -396,15 +426,28 @@ fn path_scope_allowed(action: &Action, task: &str) -> bool {
     })
 }
 
+fn is_soft_refusal_readonly(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::ProcessNames { .. }
+            | Action::BrowserTabs
+            | Action::BrowserSnapshot { .. }
+            | Action::UiaSnapshot
+    )
+}
+
 fn task_requests_running_processes(task: &str) -> bool {
     let words = task
         .split(|ch: char| !ch.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>();
     let asks_to_list = words.iter().any(|word| {
-        ["list", "show", "see", "display", "tell", "which", "what"]
-            .iter()
-            .any(|verb| word.eq_ignore_ascii_case(verb))
+        [
+            "list", "show", "see", "display", "tell", "which", "what", "whats", "check", "find",
+            "get", "are", "any",
+        ]
+        .iter()
+        .any(|verb| word.eq_ignore_ascii_case(verb))
     });
     let names_processes = words.iter().any(|word| {
         [
@@ -414,16 +457,55 @@ fn task_requests_running_processes(task: &str) -> bool {
             "apps",
             "application",
             "applications",
+            "program",
+            "programs",
+            "task",
+            "tasks",
+            "window",
+            "windows",
         ]
         .iter()
         .any(|term| word.eq_ignore_ascii_case(term))
     });
     let indicates_running = words.iter().any(|word| {
-        ["running", "open", "currently", "active"]
+        ["running", "open", "opened", "currently", "active", "background"]
             .iter()
             .any(|term| word.eq_ignore_ascii_case(term))
     });
-    asks_to_list && names_processes && indicates_running
+    let mentions_running_direct = words.iter().any(|word| {
+        ["running", "process", "processes"]
+            .iter()
+            .any(|term| word.eq_ignore_ascii_case(term))
+    });
+    (asks_to_list && names_processes && indicates_running)
+        || (asks_to_list && mentions_running_direct)
+}
+
+fn task_mentions_browser(task: &str) -> bool {
+    [
+        "browser", "tab", "tabs", "page", "pages", "chrome", "edge", "firefox", "brave", "opera",
+        "vivaldi", "arc", "website", "site", "url", "youtube",
+    ]
+    .iter()
+    .any(|term| {
+        task.split(|ch: char| !ch.is_alphanumeric())
+            .any(|word| word.eq_ignore_ascii_case(term))
+    })
+}
+
+fn task_allows_pointer(task: &str) -> bool {
+    [
+        "draw", "sketch", "paint", "canvas", "house", "shape", "circle", "square", "triangle",
+        "line", "click", "drag", "mouse", "pointer", "move", "select", "make", "create",
+    ]
+    .iter()
+    .any(|term| task.contains(term))
+}
+
+fn task_allows_keyboard(task: &str) -> bool {
+    ["type", "write", "enter", "press", "hotkey", "shortcut", "key", "save"]
+        .iter()
+        .any(|term| task.contains(term))
 }
 
 fn task_mentions_ui(task: &str) -> bool {
@@ -557,6 +639,7 @@ async fn execute_action(
     action: Action,
     task: &str,
     ui_snapshot: &mut Option<platform::ControlSnapshot>,
+    control: &platform::TakeoverGuard,
 ) -> Result<String> {
     match action {
         Action::FilesLargest { path, count } => {
@@ -747,6 +830,19 @@ async fn execute_action(
             browser::snapshot(index).await?;
             Ok("Browser page snapshot was shown locally.".into())
         }
+        Action::OpenApp { name } => {
+            let request = format!("open {name}");
+            match platform::open_from_task(&request)? {
+                Some(_) => Ok(format!("Opened {name} locally.")),
+                None => anyhow::bail!("Could not find an installed app or known site named {name}"),
+            }
+        }
+        Action::WindowRect => platform::foreground_rect_summary(),
+        Action::PointerClick { x, y, button } => platform::pointer_click(control, x, y, &button),
+        Action::PointerDrag { x1, y1, x2, y2 } => platform::pointer_drag(control, x1, y1, x2, y2),
+        Action::DrawStrokes { strokes } => platform::draw_strokes(control, &strokes),
+        Action::KeyboardType { text } => platform::type_text(control, &text),
+        Action::KeyboardKey { combo } => platform::press_combo(control, &combo),
     }
 }
 
@@ -791,7 +887,7 @@ fn clean(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::path_is_explicit;
+    use super::{path_is_explicit, task_mentions_browser, task_requests_running_processes};
 
     #[test]
     fn requires_complete_path_boundaries() {
@@ -804,5 +900,17 @@ mod tests {
             r"c:\work\files"
         ));
         assert!(!path_is_explicit(r"Inspect c:\work\files", r"c:\work\file"));
+    }
+
+    #[test]
+    fn recognizes_natural_process_and_browser_requests() {
+        assert!(task_requests_running_processes("what's running right now"));
+        assert!(task_requests_running_processes("check my processes"));
+        assert!(task_requests_running_processes("list open apps"));
+        assert!(!task_requests_running_processes("create a new note"));
+
+        assert!(task_mentions_browser("what's open in chrome"));
+        assert!(task_mentions_browser("show brave tabs"));
+        assert!(!task_mentions_browser("search files on my desktop"));
     }
 }

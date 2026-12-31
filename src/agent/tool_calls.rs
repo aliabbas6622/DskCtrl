@@ -75,6 +75,30 @@ pub(crate) enum Action {
     BrowserSnapshot {
         index: usize,
     },
+    OpenApp {
+        name: String,
+    },
+    WindowRect,
+    PointerClick {
+        x: i32,
+        y: i32,
+        button: String,
+    },
+    PointerDrag {
+        x1: i32,
+        y1: i32,
+        x2: i32,
+        y2: i32,
+    },
+    DrawStrokes {
+        strokes: Vec<Vec<(i32, i32)>>,
+    },
+    KeyboardType {
+        text: String,
+    },
+    KeyboardKey {
+        combo: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -210,6 +234,21 @@ impl Action {
             ),
             Self::BrowserTabs => "List open browser tabs".to_owned(),
             Self::BrowserSnapshot { index } => format!("Read browser tab {index}"),
+            Self::OpenApp { name } => format!("Open app or site: {}", clean(name)),
+            Self::WindowRect => "Read foreground window bounds".to_owned(),
+            Self::PointerClick { x, y, button } => {
+                format!("Click {button} mouse button at ({x}, {y})")
+            }
+            Self::PointerDrag { x1, y1, x2, y2 } => {
+                format!("Drag mouse from ({x1}, {y1}) to ({x2}, {y2})")
+            }
+            Self::DrawStrokes { strokes } => {
+                format!("Draw {} stroke(s) with mouse", strokes.len())
+            }
+            Self::KeyboardType { text } => {
+                format!("Type {} character(s)", text.chars().count())
+            }
+            Self::KeyboardKey { combo } => format!("Press key combo {}", clean(combo)),
         }
     }
 }
@@ -447,6 +486,84 @@ fn parse_call(step: &Value) -> Result<Action, ActionError> {
                 index: uint_arg(args, name, "index")?,
             }
         }
+        "open_app" => {
+            exact_keys(&keys, &["name"], name)?;
+            let target = string_arg(args, name, "name")?;
+            if target.chars().count() > 200 || target.chars().any(char::is_control) {
+                return Err(ActionError(
+                    "open_app: name must be at most 200 printable characters".into(),
+                ));
+            }
+            Action::OpenApp { name: target }
+        }
+        "window_rect" => {
+            exact_keys(&keys, &[], name)?;
+            Action::WindowRect
+        }
+        "pointer_click" => {
+            exact_keys(&keys, &["x", "y", "button"], name)?;
+            Action::PointerClick {
+                x: int_arg(args, name, "x")?,
+                y: int_arg(args, name, "y")?,
+                button: string_arg(args, name, "button")?,
+            }
+        }
+        "pointer_drag" => {
+            exact_keys(&keys, &["x1", "y1", "x2", "y2"], name)?;
+            Action::PointerDrag {
+                x1: int_arg(args, name, "x1")?,
+                y1: int_arg(args, name, "y1")?,
+                x2: int_arg(args, name, "x2")?,
+                y2: int_arg(args, name, "y2")?,
+            }
+        }
+        "draw_strokes" => {
+            exact_keys(&keys, &["strokes"], name)?;
+            let raw = args
+                .get("strokes")
+                .and_then(Value::as_array)
+                .ok_or_else(|| ActionError("draw_strokes: strokes must be an array".into()))?;
+            let mut strokes = Vec::with_capacity(raw.len());
+            for stroke in raw {
+                let pts = stroke.as_array().ok_or_else(|| {
+                    ActionError("draw_strokes: each stroke must be an array of [x, y]".into())
+                })?;
+                let mut parsed_pts = Vec::with_capacity(pts.len());
+                for pt in pts {
+                    let pair = pt.as_array().ok_or_else(|| {
+                        ActionError("draw_strokes: each point must be [x, y]".into())
+                    })?;
+                    if pair.len() != 2 {
+                        return Err(ActionError(
+                            "draw_strokes: each point must have exactly 2 integers".into(),
+                        ));
+                    }
+                    let x = pair[0]
+                        .as_i64()
+                        .and_then(|v| i32::try_from(v).ok())
+                        .ok_or_else(|| ActionError("draw_strokes: x must be an integer".into()))?;
+                    let y = pair[1]
+                        .as_i64()
+                        .and_then(|v| i32::try_from(v).ok())
+                        .ok_or_else(|| ActionError("draw_strokes: y must be an integer".into()))?;
+                    parsed_pts.push((x, y));
+                }
+                strokes.push(parsed_pts);
+            }
+            Action::DrawStrokes { strokes }
+        }
+        "keyboard_type" => {
+            exact_keys(&keys, &["text"], name)?;
+            Action::KeyboardType {
+                text: string_arg(args, name, "text")?,
+            }
+        }
+        "keyboard_key" => {
+            exact_keys(&keys, &["combo"], name)?;
+            Action::KeyboardKey {
+                combo: string_arg(args, name, "combo")?,
+            }
+        }
         _ => return Err(ActionError(format!("unsupported function call: {name}"))),
     };
     Ok(action)
@@ -486,6 +603,17 @@ fn uint_arg(
         .and_then(Value::as_u64)
         .and_then(|n| usize::try_from(n).ok())
         .ok_or_else(|| ActionError(format!("{name}: {key} must be a non-negative integer")))
+}
+
+fn int_arg(
+    args: &serde_json::Map<String, Value>,
+    name: &str,
+    key: &str,
+) -> Result<i32, ActionError> {
+    args.get(key)
+        .and_then(Value::as_i64)
+        .and_then(|n| i32::try_from(n).ok())
+        .ok_or_else(|| ActionError(format!("{name}: {key} must be an integer")))
 }
 
 fn clean(value: &str) -> String {

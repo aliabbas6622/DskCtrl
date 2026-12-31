@@ -31,6 +31,10 @@ pub(crate) async fn ask(provider: &str, prompt: &str, model: Option<&str>) -> Re
         .with_context(|| format!("{} CLI was not found on PATH", status.label))?;
     let mut command = tokio::process::Command::new(&executable);
     command.kill_on_drop(true);
+    #[cfg(windows)]
+    {
+        command.creation_flags(0x0800_0000);
+    }
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let stdin_prompt = match id {
         "codex" => {

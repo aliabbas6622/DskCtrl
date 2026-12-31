@@ -86,6 +86,10 @@ impl TaskBudget {
                 input_per_million: 1.50,
                 output_per_million: 7.50,
             },
+            (ProviderKind::Codex, _) => Rates {
+                input_per_million: 0.0,
+                output_per_million: 0.0,
+            },
             (ProviderKind::OpenAi, "gpt-5.4-mini") => Rates {
                 input_per_million: 1.50,
                 output_per_million: 9.00,
@@ -186,9 +190,12 @@ impl TaskBudget {
             .steps_used
             .checked_add(1)
             .ok_or(BudgetError::ArithmeticOverflow)?;
-        if actual_input_tokens > reserved_input
-            || actual_output_tokens > reserved_output
-            || self.committed_cost_usd + self.reserved_cost_usd > MAX_TASK_COST_USD
+        let is_free_subscription =
+            self.rates.input_per_million == 0.0 && self.rates.output_per_million == 0.0;
+        if !is_free_subscription
+            && (actual_input_tokens > reserved_input
+                || actual_output_tokens > reserved_output
+                || self.committed_cost_usd + self.reserved_cost_usd > MAX_TASK_COST_USD)
         {
             return Err(BudgetError::CostLimit);
         }

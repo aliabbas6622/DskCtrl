@@ -2,11 +2,56 @@ use std::{
     env, fs,
     io::{Read, Write},
     path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 const MAX_BYTES: usize = 96;
+const MAX_TRANSCRIPT_CHARS: usize = 72;
 static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
+static LIVE_TRANSCRIPT: Mutex<String> = Mutex::new(String::new());
+
+/// Update the ephemeral in-memory live transcript shown beneath the island while listening.
+pub(crate) fn publish_transcript(text: &str) {
+    let cleaned = text
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let clipped = if cleaned.chars().count() > MAX_TRANSCRIPT_CHARS {
+        let tail = cleaned
+            .chars()
+            .rev()
+            .take(MAX_TRANSCRIPT_CHARS.saturating_sub(1))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<String>();
+        format!("…{tail}")
+    } else {
+        cleaned
+    };
+    if let Ok(mut slot) = LIVE_TRANSCRIPT.lock() {
+        *slot = clipped;
+    }
+}
+
+pub(crate) fn clear_transcript() {
+    if let Ok(mut slot) = LIVE_TRANSCRIPT.lock() {
+        slot.clear();
+    }
+}
+
+pub(crate) fn read_transcript() -> String {
+    LIVE_TRANSCRIPT
+        .lock()
+        .map(|slot| slot.clone())
+        .unwrap_or_default()
+}
 
 fn status_path() -> Option<PathBuf> {
     let local = env::var_os("LOCALAPPDATA")

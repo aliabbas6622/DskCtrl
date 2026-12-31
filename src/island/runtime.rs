@@ -72,21 +72,21 @@ pub(crate) fn run() -> Result<()> {
                     continue;
                 }
 
-                let result = crate::platform::capture_foreground(3).and_then(|state| {
-                    runtime.block_on(async {
-                        let task_future = crate::agent::run_task(&task, &state);
-                        tokio::pin!(task_future);
-                        loop {
-                            tokio::select! {
-                                result = &mut task_future => break result,
-                                () = tokio::time::sleep(Duration::from_millis(100)) => {
-                                    if worker_stopping.load(Ordering::Acquire) {
-                                        break Ok(());
-                                    }
+                // Defer foreground UI capture until run_task actually needs the model,
+                // keeping local deterministic commands (open app, YouTube search) instant.
+                let result = runtime.block_on(async {
+                    let task_future = crate::agent::run_task(&task, "");
+                    tokio::pin!(task_future);
+                    loop {
+                        tokio::select! {
+                            result = &mut task_future => break result,
+                            () = tokio::time::sleep(Duration::from_millis(100)) => {
+                                if worker_stopping.load(Ordering::Acquire) {
+                                    break Ok(());
                                 }
                             }
                         }
-                    })
+                    }
                 });
 
                 // Ignore commands captured while a task was in progress.

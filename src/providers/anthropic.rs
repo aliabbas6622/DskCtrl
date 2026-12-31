@@ -209,13 +209,21 @@ fn push_content_block(messages: &mut Vec<Value>, role: &str, block: Value) {
     }
 }
 
+fn http_client() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .tcp_nodelay(true)
+            .pool_idle_timeout(Duration::from_secs(90))
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(120))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    })
+}
+
 async fn send(api_key: &str, body: Value, context: &str) -> Result<Value> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(120))
-        .build()
-        .context("create Anthropic HTTP client")?;
-    let response = client
+    let response = http_client()
         .post(ENDPOINT)
         .header("x-api-key", api_key)
         .header("anthropic-version", API_VERSION)

@@ -57,8 +57,8 @@ fn status(
         label,
         executable,
         protocol,
+        ready_for_dynamo: id == super::codex::ID && path.is_some(),
         path,
-        ready_for_dynamo: false,
     }
 }
 

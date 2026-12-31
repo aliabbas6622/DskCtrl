@@ -24,10 +24,34 @@ fn browser_named(name: &str) -> Option<Browser> {
 /// Recognize a complete local YouTube search request. Preserve the query's
 /// original spelling and punctuation when constructing the URL.
 fn parse_search(task: &str) -> Option<(Option<Browser>, String)> {
-    let task = task.trim();
+    let mut task = task
+        .trim()
+        .trim_end_matches(|ch: char| matches!(ch, '.' | '!' | '?'));
+    loop {
+        let lower_lead = task.to_ascii_lowercase();
+        let lead = [
+            "can you please ",
+            "could you please ",
+            "please ",
+            "can you ",
+            "could you ",
+            "go ahead and ",
+            "i want you to ",
+            "i want to ",
+            "just ",
+        ]
+        .iter()
+        .find(|prefix| lower_lead.starts_with(**prefix));
+        if let Some(prefix) = lead {
+            task = task[prefix.len()..].trim_start();
+        } else {
+            break;
+        }
+    }
     let lower = task.to_ascii_lowercase();
     let mut body = task;
     let mut browser = None;
+    let mut opened_youtube = false;
     if lower.starts_with("open ") {
         let after_open = &task[5..];
         let lower_after = after_open.to_ascii_lowercase();
@@ -35,12 +59,20 @@ fn parse_search(task: &str) -> Option<(Option<Browser>, String)> {
             .iter()
             .filter_map(|delimiter| lower_after.find(delimiter).map(|i| (i, delimiter.len())))
             .min_by_key(|(i, _)| *i)?;
-        browser = Some(browser_named(&after_open[..index])?);
-        body = after_open[index + length..].trim_start();
+        let target = after_open[..index].trim();
+        let target_norm = target.to_ascii_lowercase();
+        let target_norm = target_norm.strip_prefix("the ").unwrap_or(&target_norm);
+        if matches!(target_norm, "youtube" | "you tube") {
+            // Direct "open YouTube and search for ..." uses the default browser.
+            opened_youtube = true;
+            body = after_open[index + length..].trim_start();
+        } else {
+            browser = Some(browser_named(target)?);
+            body = after_open[index + length..].trim_start();
+        }
     }
     // Voice transcripts often include an explicit "open YouTube" step.
     let lower_body = body.to_ascii_lowercase();
-    let mut opened_youtube = false;
     for prefix in [
         "open the youtube and then ",
         "open youtube and then ",
@@ -62,11 +94,12 @@ fn parse_search(task: &str) -> Option<(Option<Browser>, String)> {
         "find on youtube ",
         "youtube search for ",
         "search for ",
+        "search ",
     ]
     .iter()
     .find(|prefix| lower_body.starts_with(**prefix))?;
-    // The generic "search for" form is only accepted after a YouTube step.
-    if *prefix == "search for " && !opened_youtube {
+    // The generic "search (for)" forms are only accepted after a YouTube step.
+    if (*prefix == "search for " || *prefix == "search ") && !opened_youtube {
         return None;
     }
     let mut query = body[prefix.len()..].trim();
@@ -179,6 +212,14 @@ mod tests {
         assert_eq!(
             parse_search("search YouTube for Rust"),
             Some((None, "Rust".into()))
+        );
+        assert_eq!(
+            parse_search("open YouTube and search for song named Kangna."),
+            Some((None, "Kangna".into()))
+        );
+        assert_eq!(
+            parse_search("please open the YouTube and search for lo-fi beats"),
+            Some((None, "lo-fi beats".into()))
         );
     }
 

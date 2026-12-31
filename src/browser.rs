@@ -202,8 +202,14 @@ fn collect_tabs(
 fn process_name(pid: u32) -> Result<String> {
     anyhow::ensure!(pid != 0, "browser window has no process ID");
     let filter = format!("PID eq {pid}");
-    let output = Command::new("tasklist.exe")
-        .args(["/fo", "csv", "/nh", "/fi", filter.as_str()])
+    let mut cmd = Command::new("tasklist.exe");
+    cmd.args(["/fo", "csv", "/nh", "/fi", filter.as_str()]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let output = cmd
         .output()
         .context("identify browser window process")?;
     anyhow::ensure!(

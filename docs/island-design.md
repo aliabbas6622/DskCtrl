@@ -1,10 +1,12 @@
 # Floating island design
 
-The island is the default Windows launch surface. Its compact presentation stays
-at the top of the screen. Clicking it reveals the current state and wake-word
-instructions. Listening, task activity and errors expand it automatically.
-After returning to idle, an automatically opened panel collapses again.
-The close control stops the listening session.
+The island is the default Windows launch surface. At rest it is a small dot at
+the top center of the screen, like a camera notch. Hearing the wake phrase,
+listening, task activity and errors pop it out into a compact pill with the
+state icon and label. Clicking the dot or pill opens the full panel with the
+current state, wake-word instructions and the close control. After returning
+to idle, an automatically opened pill collapses back to the dot after a short
+linger. The close control stops the listening session.
 
 ![Rendered island states](images/island-states.png)
 

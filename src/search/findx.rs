@@ -45,14 +45,20 @@ pub(crate) fn search(query: &str) -> Result<String> {
         data_dir.display()
     );
 
-    let mut child = Command::new(&exe)
-        .arg("search")
+    let mut cmd = Command::new(&exe);
+    cmd.arg("search")
         .arg(query)
         .arg("--limit")
         .arg(RESULT_LIMIT.to_string())
         .env("FINDX_DATA_DIR", &data_dir)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd
         .spawn()
         .with_context(|| format!("start FindX CLI at {}", exe.display()))?;
 

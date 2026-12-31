@@ -2,8 +2,11 @@
 
 Windows desktop agent written in Rust. Double-click
 `dist\DYNAMO-OS.exe` to start the floating island and local voice listener.
-Say “hey Dynamo” followed by your task, or say the task within the next five
-seconds. Click the island to expand it. Close it to stop the listening session.
+At rest the island is a small dot at the top center of the screen. It pops out
+into a pill while listening, thinking, working, or showing an error. Click it
+to open the full panel with details and the close control. Say “hey Dynamo”
+followed by your task, or say the task within the next five seconds. Close the
+panel to stop the listening session.
 If the microphone listener fails, the island reports voice unavailable and
 automatically retries with increasing delays up to 60 seconds.
 
@@ -30,9 +33,12 @@ previews require the explicit console interface. See
 [the island design notes](docs/island-design.md) for interaction references.
 
 Export an offline bitmap using the same rendering path as the island for design
-review. This command does not start the microphone listener.
+review. This command does not start the microphone listener. `Idle` exports as
+the resting dot, active states export as the compact pill, and `--expanded`
+exports the full panel.
 
 ```powershell
+.\dist\DYNAMO-OS.exe island-frame "Idle" .\idle.bmp
 .\dist\DYNAMO-OS.exe island-frame "Thinking" .\thinking.bmp --expanded
 ```
 

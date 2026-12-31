@@ -280,13 +280,21 @@ fn normalize_response(response: &Value, requested_model: &str) -> Result<Value> 
     }))
 }
 
+fn http_client() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .tcp_nodelay(true)
+            .pool_idle_timeout(Duration::from_secs(90))
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(90))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    })
+}
+
 async fn send(api_key: &str, body: Value) -> Result<Value> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(90))
-        .build()
-        .context("build OpenAI HTTP client")?;
-    let response = client
+    let response = http_client()
         .post(RESPONSES_URL)
         .bearer_auth(api_key)
         .json(&body)

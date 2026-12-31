@@ -2,7 +2,7 @@ mod runtime;
 mod state;
 mod window;
 
-pub(crate) use state::{publish_status, read_status};
+pub(crate) use state::{clear_transcript, publish_status, publish_transcript, read_status};
 use std::sync::atomic::{AtomicBool, Ordering};
 pub(crate) use window::export_frame;
 

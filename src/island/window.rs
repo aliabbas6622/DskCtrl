@@ -15,27 +15,30 @@ use windows::{
     core::{PCWSTR, w},
 };
 
+const DOT_W: i32 = 22;
+const DOT_H: i32 = 22;
 const COMPACT_W: i32 = 270;
 const COMPACT_H: i32 = 44;
 const OPEN_W: i32 = 410;
 const OPEN_H: i32 = 154;
+const TRANSCRIPT_H: i32 = 26;
 const SHOW_ISLAND: u32 = WM_APP + 10;
 
 #[derive(Clone)]
 struct Island {
     open: bool,
-    auto_open: bool,
     idle_ticks: u32,
     width: i32,
     height: i32,
     ticks: u32,
     status: String,
+    transcript: String,
     dpi: u32,
 }
 thread_local! {
     static ISLAND: RefCell<Island> = RefCell::new(Island {
-        open: false, auto_open: false, idle_ticks: 0, width: COMPACT_W, height: COMPACT_H,
-        ticks: 0, status: String::new(), dpi: 96,
+        open: false, idle_ticks: 0, width: DOT_W, height: DOT_H,
+        ticks: 0, status: String::new(), transcript: String::new(), dpi: 96,
     });
 }
 
@@ -290,6 +293,21 @@ fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
         (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t.clamp(0.0, 1.0)).round() as u8
     })
 }
+/// Statuses that pop the island out of its resting dot.
+fn is_active_status(status: &str) -> bool {
+    matches!(
+        status,
+        "Listening"
+            | "Thinking"
+            | "Working"
+            | "Paused"
+            | "Task failed"
+            | "Microphone unavailable"
+            | "Voice unavailable"
+            | "Console approval required"
+            | "Awaiting approval"
+    )
+}
 fn accent(status: &str) -> [u8; 3] {
     match status {
         "Thinking" | "Starting microphone" | "Loading model" => [139, 160, 255],
@@ -308,6 +326,29 @@ fn pixel(p: &mut [u8], rgb: [u8; 3]) {
 fn paint_shape(pixels: &mut [u8], width: usize, height: usize, s: &Island) {
     let k = s.dpi as f32 / 96.0;
     let a = accent(&s.status);
+    // Resting state: a small camera-style dot with an accent core.
+    if height as f32 <= 30.0 * k {
+        let cx = width as f32 * 0.5;
+        let cy = height as f32 * 0.5;
+        let r = width.min(height) as f32 * 0.5;
+        for y in 0..height {
+            for x in 0..width {
+                let xx = x as f32 + 0.5;
+                let yy = y as f32 + 0.5;
+                let dist = (xx - cx).hypot(yy - cy);
+                let mut c = mix([15, 17, 23], [38, 43, 56], (1.0 - yy / height as f32) * 0.8);
+                c = mix(c, a, (1.0 - (dist / (r * 0.5)).min(1.0)) * 0.08);
+                if dist > r - 1.6 * k {
+                    let rim = ((dist - (r - 1.6 * k)) / (1.6 * k)).clamp(0.0, 1.0);
+                    c = mix(c, [96, 104, 122], rim * 0.85);
+                }
+                c = mix(c, a, coverage(dist - 3.2 * k));
+                let p = &mut pixels[(y * width + x) * 4..][..4];
+                pixel(p, c);
+            }
+        }
+        return;
+    }
     let radius = (height as f32 * 0.5).min(27.0 * k);
     for y in 0..height {
         for x in 0..width {
@@ -434,42 +475,44 @@ unsafe fn render_frame(s: &Island) -> anyhow::Result<Frame> {
             )
         };
         let single = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS;
-        label(
-            frame.bits,
-            width,
-            height,
-            "DYNAMO",
-            r(44, 0, 117, 44),
-            13,
-            600,
-            color(242, 244, 250),
-            single,
-            s.dpi,
-        );
-        label(
-            frame.bits,
-            width,
-            height,
-            &s.status,
-            r(119, 0, s.width - 31, 44),
-            13,
-            400,
-            color(183, 193, 211),
-            single,
-            s.dpi,
-        );
-        label(
-            frame.bits,
-            width,
-            height,
-            if s.open { "⌃" } else { "⌄" },
-            r(s.width - 29, 0, s.width - 8, 44),
-            16,
-            500,
-            color(160, 171, 194),
-            single | DT_CENTER,
-            s.dpi,
-        );
+        if s.height >= 38 {
+            label(
+                frame.bits,
+                width,
+                height,
+                "DYNAMO",
+                r(44, 0, 117, 44),
+                13,
+                600,
+                color(242, 244, 250),
+                single,
+                s.dpi,
+            );
+            label(
+                frame.bits,
+                width,
+                height,
+                &s.status,
+                r(119, 0, s.width - 31, 44),
+                13,
+                400,
+                color(183, 193, 211),
+                single,
+                s.dpi,
+            );
+            label(
+                frame.bits,
+                width,
+                height,
+                if s.open { "⌃" } else { "⌄" },
+                r(s.width - 29, 0, s.width - 8, 44),
+                16,
+                500,
+                color(160, 171, 194),
+                single | DT_CENTER,
+                s.dpi,
+            );
+        }
         if s.height > 100 {
             label(
                 frame.bits,
@@ -528,6 +571,21 @@ unsafe fn render_frame(s: &Island) -> anyhow::Result<Frame> {
                 13,
                 500,
                 color(203, 212, 231),
+                single,
+                s.dpi,
+            );
+        }
+        if !s.transcript.is_empty() && s.status == "Listening" && s.height >= COMPACT_H + 14 {
+            let line_top = s.height - TRANSCRIPT_H;
+            label(
+                frame.bits,
+                width,
+                height,
+                &s.transcript,
+                r(18, line_top + 1, s.width - 18, s.height - 3),
+                12,
+                500,
+                color(200, 214, 245),
                 single,
                 s.dpi,
             );
@@ -601,14 +659,22 @@ pub(crate) fn export_frame(
     output: &std::path::Path,
     expanded: bool,
 ) -> anyhow::Result<()> {
+    // Match the live island: idle exports as the dot, active states as the pill.
+    let (width, height) = if expanded {
+        (OPEN_W, OPEN_H)
+    } else if is_active_status(status) {
+        (COMPACT_W, COMPACT_H)
+    } else {
+        (DOT_W, DOT_H)
+    };
     let s = Island {
         open: expanded,
-        auto_open: false,
         idle_ticks: 0,
-        width: if expanded { OPEN_W } else { COMPACT_W },
-        height: if expanded { OPEN_H } else { COMPACT_H },
+        width,
+        height,
         ticks: 12,
         status: status.to_owned(),
+        transcript: String::new(),
         dpi: 96,
     };
     let frame = unsafe { render_frame(&s)? };
@@ -646,7 +712,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 ISLAND.with(|v| {
                     let mut s = v.borrow_mut();
                     s.open = true;
-                    s.auto_open = false;
                     s.idle_ticks = 0;
                 });
                 LRESULT(0)
@@ -678,7 +743,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         (true, false)
                     } else if y < 48 {
                         s.open = !s.open;
-                        s.auto_open = false;
                         s.idle_ticks = 0;
                         (false, false)
                     } else {
@@ -694,15 +758,26 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             WM_TIMER => {
                 let (changed, refresh, pulse) = ISLAND.with(|v| {
                     let mut s = v.borrow_mut();
-                    if s.auto_open && s.status == "Idle" && s.idle_ticks > 0 {
+                    if s.idle_ticks > 0 {
                         s.idle_ticks -= 1;
-                        if s.idle_ticks == 0 {
-                            s.open = false;
-                            s.auto_open = false;
-                        }
                     }
-                    let tw = if s.open { OPEN_W } else { COMPACT_W };
-                    let th = if s.open { OPEN_H } else { COMPACT_H };
+                    // Idle rests as a small dot. Activity pops out a pill; a click opens the panel.
+                    let active = is_active_status(&s.status) || s.idle_ticks > 0;
+                    let has_transcript = !s.transcript.is_empty() && s.status == "Listening";
+                    let (tw, th) = if s.open {
+                        (
+                            OPEN_W,
+                            OPEN_H + if has_transcript { TRANSCRIPT_H } else { 0 },
+                        )
+                    } else if active {
+                        if has_transcript {
+                            (380, COMPACT_H + TRANSCRIPT_H)
+                        } else {
+                            (COMPACT_W, COMPACT_H)
+                        }
+                    } else {
+                        (DOT_W, DOT_H)
+                    };
                     let step = |n: i32, t: i32| {
                         let d = t - n;
                         if d.abs() <= 1 {
@@ -731,37 +806,41 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                             ),
                     )
                 });
-                let updated = if refresh {
-                    let status = super::state::read_status();
-                    ISLAND.with(|v| {
-                        let mut s = v.borrow_mut();
-                        if s.status != status {
-                            s.status = status;
-                            if matches!(
-                                s.status.as_str(),
-                                "Listening"
-                                    | "Thinking"
-                                    | "Working"
-                                    | "Task failed"
-                                    | "Voice unavailable"
-                                    | "Console approval required"
-                                    | "Awaiting approval"
-                            ) {
-                                if !s.open {
-                                    s.open = true;
-                                    s.auto_open = true;
+                let updated = {
+                    let transcript = super::state::read_transcript();
+                    let status_changed = if refresh {
+                        let status = super::state::read_status();
+                        ISLAND.with(|v| {
+                            let mut s = v.borrow_mut();
+                            if s.status != status {
+                                let was_active = is_active_status(&s.status);
+                                s.status = status;
+                                if is_active_status(&s.status) {
+                                    s.idle_ticks = 0;
+                                } else if was_active && !s.open {
+                                    // Linger briefly after activity, then collapse back to the dot.
+                                    s.idle_ticks = 90;
+                                } else if !s.open {
+                                    s.idle_ticks = 0;
                                 }
-                                s.idle_ticks = 0;
-                            } else if s.status == "Idle" && s.auto_open {
-                                s.idle_ticks = 90;
+                                true
+                            } else {
+                                false
                             }
+                        })
+                    } else {
+                        false
+                    };
+                    let transcript_changed = ISLAND.with(|v| {
+                        let mut s = v.borrow_mut();
+                        if s.transcript != transcript {
+                            s.transcript = transcript;
                             true
                         } else {
                             false
                         }
-                    })
-                } else {
-                    false
+                    });
+                    status_changed || transcript_changed
                 };
                 if changed || pulse || updated {
                     present(hwnd);
@@ -826,10 +905,10 @@ pub(crate) fn run() -> anyhow::Result<()> {
             w!("DynamoIslandWindow"),
             w!("Dynamo"),
             WS_POPUP,
-            (GetSystemMetrics(SM_CXSCREEN) - COMPACT_W) / 2,
+            (GetSystemMetrics(SM_CXSCREEN) - DOT_W) / 2,
             10,
-            COMPACT_W,
-            COMPACT_H,
+            DOT_W,
+            DOT_H,
             None,
             None,
             Some(instance),
@@ -839,12 +918,12 @@ pub(crate) fn run() -> anyhow::Result<()> {
         ISLAND.with(|v| {
             *v.borrow_mut() = Island {
                 open: false,
-                auto_open: false,
                 idle_ticks: 0,
-                width: COMPACT_W,
-                height: COMPACT_H,
+                width: DOT_W,
+                height: DOT_H,
                 ticks: 0,
                 status: super::state::read_status(),
+                transcript: String::new(),
                 dpi,
             }
         });
