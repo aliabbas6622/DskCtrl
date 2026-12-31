@@ -27,6 +27,10 @@ pub(crate) async fn run(task: &str, ui_state: &str) -> Result<()> {
     checkpoint(&control)?;
     let mut effective_task = task.to_owned();
     let mut effective_ui_state = ui_state.to_owned();
+    if platform::open_youtube_search(task)? {
+        checkpoint(&control)?;
+        return logging::record("youtube-search", started, "ok", "local browser launch");
+    }
     if let Some(continuation) = platform::open_from_task(task)? {
         checkpoint(&control)?;
         effective_task = continuation;
@@ -260,6 +264,7 @@ fn checkpoint(control: &platform::TakeoverGuard) -> Result<()> {
         "task stopped by user (Escape pressed twice)"
     );
     if control.takeover_requested() {
+        crate::island::ensure_console_input()?;
         crate::island::publish_status("Paused");
         println!(
             "\nTask paused because you used the keyboard or moved the mouse. Type RESUME to continue; to stop, press Escape twice, then press Enter."
@@ -605,7 +610,10 @@ async fn execute_action(
                 clean(&control.control_type),
                 clean(&snapshot.window_name)
             );
-            let approval = request_apply()?;
+            let approval = request_apply(&format!(
+                "Invoke UI control\nWindow: {}\nControl: {} [{}]\nID: {control_id}",
+                snapshot.window_name, control.name, control.control_type
+            ))?;
             platform::invoke(snapshot, control_id, &approval)?;
             Ok(format!("Invoked UI control {}.", clean(&control.name)))
         }
@@ -639,7 +647,10 @@ async fn execute_action(
                 clean(&snapshot.window_name),
                 clean(&value)
             );
-            let approval = request_apply()?;
+            let approval = request_apply(&format!(
+                "Set UI control value\nWindow: {}\nControl: {} [{}]\nID: {control_id}\nExact value: {value}",
+                snapshot.window_name, control.name, control.control_type
+            ))?;
             platform::set_value(snapshot, control_id, &value, &approval)?;
             Ok(format!("Set UI control {}.", clean(&control.name)))
         }
@@ -739,14 +750,17 @@ async fn execute_action(
     }
 }
 
-fn request_apply() -> Result<String> {
+fn request_apply(preview: &str) -> Result<String> {
+    if let Some(approved) = crate::island::gui_confirm("Confirm UI action", preview)? {
+        anyhow::ensure!(approved, "UI action cancelled");
+        return Ok("APPLY".to_owned());
+    }
     print!("Type APPLY to confirm this UI action (anything else cancels): ");
     io::stdout().flush()?;
     let mut approval = String::new();
     io::stdin().read_line(&mut approval)?;
     Ok(approval.trim().to_owned())
 }
-
 fn print_final_text(interaction: &Value) {
     let text = interaction
         .get("steps")

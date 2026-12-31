@@ -69,7 +69,13 @@ pub(crate) fn edit_first_heading(
         clean(old_heading),
         clean(replacement.trim())
     );
-    require_apply()?;
+    require_apply(&format!(
+        "Edit document heading\nSource: {}\nNew copy: {}\nHeading: {} -> {}",
+        source_path.display(),
+        output_path.display(),
+        old_heading,
+        replacement.trim()
+    ))?;
     lines[heading_index] = replacement_line;
     let output = lines.join("");
     write_new(&output_path, output.as_bytes())
@@ -101,7 +107,12 @@ pub(crate) fn export_text_pdf(source: &Path, destination: &Path) -> Result<()> {
         output_path.display(),
         lines.len()
     );
-    require_apply()?;
+    require_apply(&format!(
+        "Export PDF\nSource: {}\nNew PDF: {}\nText lines: {}",
+        source_path.display(),
+        output_path.display(),
+        lines.len()
+    ))?;
     let pdf = make_pdf(&lines);
     write_new(&output_path, &pdf)
 }
@@ -147,7 +158,12 @@ fn checked_destination(destination: &Path, source: &Path) -> Result<std::path::P
     Ok(output)
 }
 
-fn require_apply() -> Result<()> {
+fn require_apply(preview: &str) -> Result<()> {
+    if let Some(approved) = crate::island::gui_confirm("Confirm document action", preview)? {
+        ensure!(approved, "document operation cancelled");
+        return Ok(());
+    }
+
     print!("Type APPLY to create this document (anything else cancels): ");
     io::stdout().flush()?;
     let mut approval = String::new();

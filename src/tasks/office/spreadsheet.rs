@@ -291,12 +291,20 @@ fn approve_and_write(source: &Path, destination: &Path, rendered: &str, rows: us
     if rendered.lines().count() > PREVIEW_LINES {
         println!("... preview truncated");
     }
-    print!("Type APPLY to create this CSV (anything else cancels): ");
-    io::stdout().flush()?;
-    let mut response = String::new();
-    io::stdin().read_line(&mut response)?;
-    ensure!(response.trim() == "APPLY", "office CSV operation cancelled");
-
+    let preview = format!(
+        "Create office CSV\nSource: {}\nDestination: {}\nRows: {rows}\n\n{rendered}",
+        source_abs.display(),
+        destination_abs.display()
+    );
+    if let Some(approved) = crate::island::gui_confirm("Confirm office CSV", &preview)? {
+        ensure!(approved, "office CSV operation cancelled");
+    } else {
+        print!("Type APPLY to create this CSV (anything else cancels): ");
+        io::stdout().flush()?;
+        let mut response = String::new();
+        io::stdin().read_line(&mut response)?;
+        ensure!(response.trim() == "APPLY", "office CSV operation cancelled");
+    }
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)

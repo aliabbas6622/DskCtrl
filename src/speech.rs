@@ -13,11 +13,41 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tinyasr::{Event, Models, Options, Session};
 
+mod wake;
+pub(crate) use wake::listen_for_commands;
+
 const MODEL_BASE: &str = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/";
 const MODEL_FILE: &str = "en-ru-uk.tzf";
 const VAD_FILE: &str = "silero_vad.onnx";
 const LID_FILE: &str = "tinylid.bin";
 const MAX_RECORDING_SECONDS: usize = 60;
+
+/// Record startup errors locally when the GUI has no console attached.
+/// Audio and recognized speech are never included.
+pub(crate) fn log_voice_error(error: &anyhow::Error) {
+    use std::io::Write;
+    static LOG_LOCK: Mutex<()> = Mutex::new(());
+    let Ok(_guard) = LOG_LOCK.lock() else { return };
+    let Ok(directory) = model_dir() else { return };
+    let Some(directory) = directory.parent() else {
+        return;
+    };
+    if fs::create_dir_all(directory).is_err() {
+        return;
+    }
+    let path = directory.join("voice.log");
+    if fs::metadata(&path).is_ok_and(|metadata| metadata.len() >= 64 * 1024) {
+        let _ = fs::remove_file(&path);
+    }
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
+        let message = format!("{error:#}")
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(2_048)
+            .collect::<String>();
+        let _ = writeln!(file, "{} {message}", chrono::Utc::now().to_rfc3339());
+    }
+}
 
 /// Ask for a short console recording and return its local TinyASR transcript.
 pub(crate) fn record_transcript() -> Result<String> {

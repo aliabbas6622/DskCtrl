@@ -1,23 +1,40 @@
 # DYNAMO-OS
 
-Windows desktop-agent foundation written in Rust. Double-clicking
-`dist\DYNAMO-OS.exe` opens the interactive console menu with UI inspection,
-Gemini ping, plan preview, bounded task execution, browser reads, file tasks,
-local voice tasks, and status.
+Windows desktop agent written in Rust. Double-click
+`dist\DYNAMO-OS.exe` to start the floating island and local voice listener.
+Say “hey Dynamo” followed by your task, or say the task within the next five
+seconds. Click the island to expand it. Close it to stop the listening session.
+If the microphone listener fails, the island reports voice unavailable and
+automatically retries with increasing delays up to 60 seconds.
 
 ## Build
 
 Run `build.ps1` from PowerShell. It uses the 64-bit MSYS2 UCRT toolchain and
-copies the release build to `dist\DYNAMO-OS.exe`.
+copies the release build to `dist\DYNAMO-OS.exe`. If that file is in use,
+the script creates a timestamped executable in the same folder.
 
 ## Windows floating island
 
-The interactive menu launches a separate floating island process at the top
-center of the screen. It displays the current task status. Click to expand or
-collapse it and use the close button to dismiss it. Menu option 11 reopens a
-closed island. You can also launch it independently with `dynamo island`.
-The expanded panel includes an Open console button. The menu closes its island
-when the menu exits.
+The default launch opens the island without a command menu. The first launch
+downloads and unpacks TinyASR models into
+`%LOCALAPPDATA%\DYNAMO-OS\models`. Allow microphone access in Windows.
+The listener transcribes locally to detect the wake phrase. Task text can be
+sent to the configured AI provider when local handling is insufficient.
+Recognition depends on the microphone and background noise.
+
+For example, say “hey Dynamo, open Brave and search YouTube for Kangna.”
+Supported YouTube searches are opened locally in the requested browser.
+Other requests use the existing task runner. Operations requiring local
+confirmation show a Windows dialog with the action details. Very large
+previews require the explicit console interface. See
+[the island design notes](docs/island-design.md) for interaction references.
+
+Export an offline bitmap using the same rendering path as the island for design
+review. This command does not start the microphone listener.
+
+```powershell
+.\dist\DYNAMO-OS.exe island-frame "Thinking" .\thinking.bmp --expanded
+```
 
 ## Commands
 
@@ -45,7 +62,8 @@ when the menu exits.
 
 File tasks include largest-file listing, text search, batch prefix rename, sort
 by extension, and folder zip. Read-only tasks run directly. Rename, sort, and zip
-show exact paths and require typing `APPLY`; rename and sort make no-clobber
+show exact paths and require approval. In the console, type `APPLY`; the island
+shows a Windows confirmation. Rename and sort make no-clobber
 backups under `.dynamo-backups`. Traversal skips backup folders and is capped.
 The `testdata\files` folder contains synthetic examples for safe evaluation.
 Copy it before running rename or sort so the original fixtures stay intact.
@@ -143,7 +161,9 @@ integration for these CLIs remains pending.
 
 ## Source layout
 
-- `src/app.rs`: CLI and interactive menu
+- `src/app.rs`: CLI and launch routing
+- `src/island/`: floating island and voice runtime
+- `src/speech/wake.rs`: local wake-phrase listener
 - `src/agent/`: bounded Gemini function-call validation and task loop
 - `src/budget.rs`: per-task step and estimated-cost limits
 - `src/platform/apps.rs`: local running-app detection and launch

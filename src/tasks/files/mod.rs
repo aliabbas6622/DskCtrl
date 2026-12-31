@@ -186,10 +186,15 @@ fn unique_stamp() -> String {
 }
 
 fn confirm_exact(action: &str, details: &[String]) -> Result<bool> {
+    let preview = format!("{action}\n{}", details.join("\n"));
+    if let Some(approved) = crate::island::gui_confirm("Confirm file action", &preview)? {
+        return Ok(approved);
+    }
     println!("Approval required for {action}.");
     for detail in details {
         println!("  {detail}");
     }
+
     print!("Type APPLY to approve these exact paths: ");
     io::stdout().flush()?;
     let mut answer = String::new();

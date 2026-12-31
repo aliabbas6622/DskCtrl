@@ -185,18 +185,23 @@ pub(crate) fn collect_local_prices_csv(source: &Path, destination: &Path) -> Res
         products.len(),
         safe_path(&destination)
     );
-    print!(
-        "Preview ({} bytes):\n{}Type APPLY to create this file: ",
-        csv.len(),
-        csv
-    );
-    io::stdout().flush()?;
-    let mut approval = String::new();
-    io::stdin().read_line(&mut approval)?;
-    ensure!(
-        approval.trim() == "APPLY",
-        "price CSV creation was not approved"
-    );
+    let preview = format!("Create price CSV: {}\n\n{csv}", destination.display());
+    if let Some(approved) = crate::island::gui_confirm("Confirm CSV creation", &preview)? {
+        ensure!(approved, "price CSV creation was not approved");
+    } else {
+        print!(
+            "Preview ({} bytes):\n{}Type APPLY to create this file: ",
+            csv.len(),
+            csv
+        );
+        io::stdout().flush()?;
+        let mut approval = String::new();
+        io::stdin().read_line(&mut approval)?;
+        ensure!(
+            approval.trim() == "APPLY",
+            "price CSV creation was not approved"
+        );
+    }
 
     let mut file = OpenOptions::new()
         .write(true)
